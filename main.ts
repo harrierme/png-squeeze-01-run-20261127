@@ -399,6 +399,29 @@ function buildLengths(freq, maxBits) {
   for (let l = 1; l <= maxBits; l++) {
     for (let j = 0; j < bl[l]; j++) lens[order[k++]] = l;
   }
+  // GUARD (R4): the clamp-and-rebalance loop above does NOT guarantee a
+  // complete prefix code for every frequency distribution — e.g. clFreq
+  // [55,1,1,2,2,15,11,11,7,18,59,55,0,0,0,0,1,11,1] with maxBits 7 yields
+  // Kraft sum 129/128 (oversubscribed), which zlib rejects with "invalid
+  // code lengths set" and costs the whole entry (passed=0). Validate the
+  // Kraft sum in exact integer arithmetic (sum of 2^(maxBits-len) must
+  // equal 2^maxBits); if it is not 1, replace the lengths with a balanced
+  // complete code (most frequent symbols shortest), which is complete by
+  // construction: with L=ceil(log2(n)) and a=2^L-n symbols at length L-1,
+  // Kraft = (2a + (n-a)) / 2^L = 1, and L <= maxBits for every caller
+  // (lit n<=288/maxBits 15, dist n<=30/15, code-length n<=19/7).
+  // This sits inside buildLengths so it covers EVERY call site (lit,
+  // dist, and code-length code) with no call-site changes; the plain
+  // Huffman path above is complete by construction and needs no repair.
+  // When the sum is already 1 this is a pure no-op (practice bytes
+  // unchanged). A repaired block is slightly larger, never invalid.
+  let kraft = 0;
+  for (const s of syms) kraft += 1 << (maxBits - lens[s]);
+  if (kraft !== (1 << maxBits)) {
+    const L = Math.ceil(Math.log2(syms.length));
+    const a = (1 << L) - syms.length;
+    for (let i = 0; i < order.length; i++) lens[order[i]] = i < a ? L - 1 : L;
+  }
   return lens;
 }
 function canonicalCodes(lens) {
