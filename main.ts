@@ -834,7 +834,7 @@ function formsOf(rgba) {
   if (colours !== null) {
     for (const order of ['count', 'luminance']) {
       const p = paletteForm(rgba, colours, order);
-      forms.push({ ct: 3, bpp: 1, samples: p.indices, plte: p.plte, trns: p.trns, filters: [0, 'minsum'] });
+      forms.push({ ct: 3, bpp: 1, samples: p.indices, plte: p.plte, trns: p.trns, filters: [0, 1, 2, 4, 'minsum', 'pairs'] });
     }
     if (!grey) return forms;
   }
